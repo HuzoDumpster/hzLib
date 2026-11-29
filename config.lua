@@ -1,33 +1,33 @@
 Config = {}
 
+Config.Debug = false
+Config.Framework = 'auto'
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
--- ONLY MODIFY IF YOU'VE CHANGED THE FRAMEWORK / INVENTORY RESOURCE NAMES.
--- These are the default names, I do not recommend changing them unless necessary.
--- The script uses automatic detection based on these resource names, incase that fails it has a fallback method, which ONLY works for ESX and QBcore.
--- The same goes for the inventory resource names.
 Config.FrameworkNames = {
     ESX = 'es_extended',
     QB = 'qb-core',
     QBOX = 'qbx_core',
-    VRP = 'vrp',
 }
 Config.InventoryNames = {
     OX_Inventory = 'ox_inventory',
     QS_Inventory = 'qs-inventory',
 }
+
+Config.Buckets = {
+    min        = 1000,
+    max        = 60000,
+    reserved   = { 0 },
+    lockdown   = 'relaxed',
+    population = false,
+}
+
+Config.Admin = {
+    ace    = 'hzelib.admin',
+    groups = { 'admin', 'superadmin' },
+}
+
+Config.Logs = {
+    resource = 'logs',
+}
+
+Config.VehicleKeys = 'auto'
