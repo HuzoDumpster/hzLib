@@ -20,10 +20,6 @@ local function ensureResourceEntry(res)
     return ActiveInteractions[res]
 end
 
-
--------------------------------------------------
--- TARGET
--------------------------------------------------
 local function CreateTarget(label, coords, radius, debug, icon, cb, deleteOnInteract)
     local res = GetInvokingResource() or "unknown"
     local interactionId = MakeId()
@@ -32,7 +28,6 @@ local function CreateTarget(label, coords, radius, debug, icon, cb, deleteOnInte
 
     local entry = ensureResourceEntry(res)
 
-    -- ox_target
     if GetResourceState('ox_target') == 'started' then
         local zoneId
 
@@ -67,7 +62,6 @@ local function CreateTarget(label, coords, radius, debug, icon, cb, deleteOnInte
         return interactionId
     end
 
-    -- qb-target
     if GetResourceState('qb-target') == 'started' then
         exports['qb-target']:AddBoxZone(
             uniqueName,
@@ -109,12 +103,6 @@ local function CreateTarget(label, coords, radius, debug, icon, cb, deleteOnInte
     end
 end
 
-
-
-
--------------------------------------------------
--- TEXT UI
--------------------------------------------------
 function dbg(msg, level)
     local COLORS = {
         warn    = "^3",
@@ -184,13 +172,6 @@ local function CreateTextUI(label, pos, dist, position, icon, key, keyLabel, cb,
     return interactionId
 end
 
-
-
-
-
--------------------------------------------------
--- GTA INTERACTION
--------------------------------------------------
 local function CreateGTAInteraction(label, pos, dist, key, cb, deleteOnInteract)
     local res = GetInvokingResource() or "unknown"
     local interactionId = MakeId()
@@ -236,11 +217,6 @@ local function CreateGTAInteraction(label, pos, dist, key, cb, deleteOnInteract)
     return interactionId
 end
 
-
-
--------------------------------------------------
--- CLEANUP
--------------------------------------------------
 AddEventHandler("onResourceStop", function(res)
     local data = ActiveInteractions[res]
     if not data then return end
@@ -292,10 +268,6 @@ local function RemoveInteraction(interactionId)
     return false
 end
 
-
--------------------------------------------------
--- EXPORTS
--------------------------------------------------
 exports('CreateTarget', CreateTarget)
 exports('CreateTextUI', CreateTextUI)
 exports('CreateGTAInteraction', CreateGTAInteraction)
