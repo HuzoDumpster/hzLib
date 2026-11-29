@@ -1,397 +1,205 @@
--- Handle
 FrameworkHandle = nil
 FW              = nil
+Adapter         = nil
 
-
--- Get the Framework being used
-function GetFramework()
-    -- Method one; Most reliable; Main
-    if GetResourceState(Config.FrameworkNames.ESX)  == 'started' then
-        FrameworkHandle = exports[Config.FrameworkNames.ESX]:getSharedObject()
-        FW = 'esx'
-        return 'esx'
-    elseif GetResourceState(Config.FrameworkNames.QB)   == 'started' then
-        FrameworkHandle = exports[Config.FrameworkNames.QB]:GetCoreObject()
-        FW = 'qb'
-        return 'qb'
-    elseif GetResourceState(Config.FrameworkNames.QBOX) == 'started' then
-        FrameworkHandle = exports[Config.FrameworkNames.QBOX]:GetCoreObject()
-        FW = 'qbox'
-        return 'qbox'
-    elseif GetResourceState(Config.FrameworkNames.VRP)  == 'started' then
-        FW = 'vrp'
-        return 'vrp'
+local function pick()
+    local want = Config.Framework or 'auto'
+    for _, a in ipairs(HZE_ADAPTERS or {}) do
+        if (want == 'auto' or want == a.id) and a.detect() then return a end
     end
-
-    -- Method two; Shared Object; Fallback
-    for _, res in ipairs(GetResources()) do
-        local okESX, TempESX = pcall(function()
-            return exports[res].getSharedObject and exports[res]:getSharedObject()
-        end)
-        if okESX and TempESX and TempESX.getPlayerFromId then
-            return 'esx'
-        end
-
-        local okQB, TempQBCore = pcall(function()
-            return exports[res].GetCoreObject and exports[res]:GetCoreObject()
-        end)
-        if okQB and TempQBCore and TempQBCore.Functions and TempQBCore.Functions.GetPlayer then
-            return 'qb'
-        end
-    end
-
     return nil
 end
 
--- Get the framwork handle
+function GetFramework()
+    if FW then return FW end
+    local a = pick()
+    if not a then return nil end
+    local ok, handle = pcall(a.init)
+    if not ok then
+        lib.print.error(('[hzeLib] %s adapter failed to start: %s'):format(a.id, handle))
+        return nil
+    end
+    Adapter, FrameworkHandle, FW = a, handle, a.id
+    lib.print.info(('[hzeLib] framework: %s'):format(FW))
+    return FW
+end
+
 function GetFrameworkHandle()
-    if not FW or not FrameworkHandle then GetFramework() end
+    GetFramework()
     return FrameworkHandle
 end
 
--- Get the user's group based on the framework
-function GetGroup(PlayerID)
-    local Framework = GetFramework()
-
-    if Framework == 'esx' then
-        local xPlayer = ESX.GetPlayerFromId(PlayerID)
-        return xPlayer and xPlayer.getGroup() or "user"
-    elseif Framework == 'qb' then
-        local ok, permissions = pcall(function()
-            return QBCore.Functions.GetPermission(PlayerID)
-        end)
-        if ok and permissions then
-            return permissions['admin'] and 'admin' or 'user'
-        end
-        return 'user'
-    elseif Framework == 'qbox' then
-        local ok, hasPerm = pcall(function()
-            return exports['qbx_core']:HasPermission(PlayerID, 'admin')
-        end)
-        return (ok and hasPerm) and 'admin' or 'user'
-    elseif Framework == 'vrp' then
-        local ok, vRP = pcall(function()
-            return exports['vrp']:getVrpObject()
-        end)
-        if ok and vRP then
-            local uID = vRP.getUserId({PlayerID})
-            local group = (uID and vRP.getUserGroupByType({uID, "group"})) or "user"
-            return group
-        end
-        return "user"
-    end
-
-    return nil
+function GetPlayerObject(source)
+    source = tonumber(source)
+    if not source or not GetFramework() then return nil end
+    local ok, p = pcall(Adapter.getPlayer, source)
+    return ok and p or nil
 end
 
--- Get amount of online players for a certain job
-function GetJobOnlineCount(JobName)
-    if not FW then GetFramework() end
-
-    local onlineCount = 0
-
-    -- ESX
-    if FW == "esx" then
-        local players = FrameworkHandle.GetExtendedPlayers('job', JobName)
-        onlineCount = #players
-
-    -- QB-Core
-    elseif FW == "qb" then
-        local players = FrameworkHandle.Functions.GetQBPlayers()
-        for _, player in pairs(players) do
-            if player.PlayerData.job and player.PlayerData.job.name == JobName then
-                onlineCount = onlineCount + 1
-            end
-        end
-
-    -- Qbox
-    elseif FW == "qbox" then
-        local players = FrameworkHandle:GetPlayers()
-        for _, playerId in ipairs(players) do
-            local player = FrameworkHandle:GetPlayer(playerId)
-            if player and player.PlayerData.job and player.PlayerData.job.name == JobName then
-                onlineCount = onlineCount + 1
-            end
-        end
-
-    -- vRP
-    elseif FW == "vrp" then
-        local users = vRP.getUsers()
-        for userId, _ in pairs(users) do
-            if vRP.hasGroup(userId, JobName) then
-                onlineCount = onlineCount + 1
-            end
-        end
-    end
-
-    return onlineCount
+function GetPlayersLoaded()
+    if not GetFramework() then return {} end
+    local ok, list = pcall(Adapter.getPlayers)
+    return ok and list or {}
 end
 
--- Get a player's job name
-function GetJobName(source)
-    if not FW then GetFramework() end
-    if not FW then return nil end
-
-    if FW == 'esx' then
-        local xPlayer = FrameworkHandle.GetPlayerFromId(source)
-        return xPlayer and xPlayer.job and xPlayer.job.name or nil
-
-    elseif FW == 'qb' or FW == 'qbox' then
-        local Player = FrameworkHandle.Functions.GetPlayer(source)
-        return Player and Player.PlayerData and Player.PlayerData.job and Player.PlayerData.job.name or nil
-
-    elseif FW == 'vrp' then
-        local user_id = vRP.getUserId(source)
-        if user_id then
-            local job = vRP.getUserGroupByType(user_id, "job")
-            return job
-        end
-    end
-
-    return nil
+function GetGroup(source)
+    local p = GetPlayerObject(source)
+    if not p then return nil end
+    local ok, g = pcall(Adapter.group, p, tonumber(source))
+    return ok and g or 'user'
 end
 
--- Get a player's identifier
-function GetIdentifier(source)
-    if not FW then GetFramework() end
-    if not FW then return nil end
-
-    -- ESX
-    if FW == 'esx' then
-        local xPlayer = FrameworkHandle.GetPlayerFromId(source)
-        if xPlayer and xPlayer.identifier then
-            return xPlayer.identifier
-        end
-    end
-
-    -- QB / QBOX
-    if FW == 'qb' or FW == 'qbox' then
-        local Player = FrameworkHandle.Functions.GetPlayer(source)
-        if Player and Player.PlayerData and Player.PlayerData.citizenid then
-            return Player.PlayerData.citizenid
-        end
-    end
-
-    -- vRP
-    if FW == 'vrp' then
-        local user_id = vRP.getUserId(source)
-        if user_id then
-            return tostring(user_id)
-        end
-    end
-
-    -- Fallback
+function GetLicense(source)
+    local lic = GetPlayerIdentifierByType(source, 'license')
+    if lic then return lic end
     for _, id in ipairs(GetPlayerIdentifiers(source)) do
-        if id:sub(1, 7) == "license" then
-            return id
-        end
+        if id:sub(1, 8) == 'license:' then return id end
     end
-
     return nil
 end
 
--- Check if the player has a specified item or a weapon
-function HasItem(source, itemName)
-    if not FW then GetFramework() end
-    if not FW then return false end
-    local isWeapon = itemName:sub(1, 7) == "weapon_"
-
-    if FW == 'esx' then
-        local xPlayer = FrameworkHandle.GetPlayerFromId(source)
-        if not xPlayer then return false end
-
-        if isWeapon then
-            for _, weapon in pairs(xPlayer.loadout or {}) do
-                if weapon.name == itemName then
-                    return true
-                end
-            end
-            return false
-        else
-            local item = xPlayer.getInventoryItem(itemName)
-            return item and item.count and item.count > 0
-        end
+function GetIdentifier(source)
+    local p = GetPlayerObject(source)
+    if p then
+        local id = Adapter.identifier(p)
+        if id then return id end
     end
-
-    if FW == 'qb' or FW == 'qbox' then
-        local Player = FrameworkHandle.Functions.GetPlayer(source)
-        if not Player then return false end
-
-        if isWeapon then
-            for _, item in pairs(Player.PlayerData.items or {}) do
-                if item.name == itemName then
-                    return true
-                end
-            end
-            return false
-        else
-            local item = Player.Functions.GetItemByName(itemName)
-            return item ~= nil
-        end
-    end
-
-    if FW == 'vrp' then
-        local user_id = vRP.getUserId(source)
-        if not user_id then return false end
-
-        if isWeapon then
-            local weaponId = "wbody|" .. itemName:upper()
-            local count = vRP.getInventoryItemAmount(user_id, weaponId)
-            return count and count > 0
-        else
-            local count = vRP.getInventoryItemAmount(user_id, itemName)
-            return count and count > 0
-        end
-    end
-
-    return false
+    return GetLicense(source)
 end
 
--- Give item to a player
-function GiveItem(source, itemName, amount)
-    if not FW then GetFramework() end
-    if not FW then return false end
-
-    if FW == 'esx' then
-        local xPlayer = FrameworkHandle.GetPlayerFromId(source)
-        if xPlayer then
-            xPlayer.addInventoryItem(itemName, amount)
-        end
-    elseif FW == 'qb' or FW == 'qbox' then
-        local Player = FrameworkHandle.Functions.GetPlayer(source)
-        if Player then
-            Player.Functions.AddItem(itemName, amount)
-        end
-    elseif FW == 'vrp' then
-        local user_id = vRP.getUserId(source)
-        if user_id then
-            vRP.giveInventoryItem(user_id, itemName, amount, true)
-        end
-    end
+function GetCharacterId(source)
+    local p = GetPlayerObject(source)
+    return p and Adapter.identifier(p) or nil
 end
 
--- Get a player's coordinates
-function GetPlayerCoords(source, asVector)
-    if not source then return nil end
-    if not FW then GetFramework() end
-
-    asVector = asVector ~= false
-
-    local coords = nil
-
-    if FW == 'esx' then
-        local xPlayer = FrameworkHandle.GetPlayerFromId(source)
-        if xPlayer and xPlayer.getCoords then
-            coords = xPlayer.getCoords(true)
-        end
-    end
-
-    if not coords and (FW == 'qb' or FW == 'qbox') then
-        local Player = FrameworkHandle.Functions.GetPlayer(source)
-        if Player and Player.PlayerData and Player.PlayerData.position then
-            local pos = Player.PlayerData.position
-            coords = vector3(pos.x, pos.y, pos.z)
-        end
-    end
-
-    if not coords and FW == 'vrp' then
-        local user_id = vRP.getUserId(source)
-        if user_id then
-            local pos = vRP.getPosition(source)
-            if pos then
-                coords = vector3(pos.x, pos.y, pos.z)
-            end
-        end
-    end
-
-    if not coords then
-        local ped = GetPlayerPed(source)
-        if ped and ped ~= 0 then
-            coords = GetEntityCoords(ped)
-        end
-    end
-
-    if not coords then return nil end
-
-    if asVector then
-        return coords
-    else
-        return { x = coords.x, y = coords.y, z = coords.z }
-    end
-end
-
--- Get a player's name
 function GetCharacterName(source)
-    if not FW then GetFramework() end
-    if not FW then return nil end
-
-    -- ESX
-    if FW == 'esx' then
-        local xPlayer = FrameworkHandle.GetPlayerFromId(source)
-        local pName   = xPlayer.getName()
-        if pName then
-            return pName
-        end
-    end
-
-    -- QB / QBOX
-    if FW == 'qb' or FW == 'qbox' then
-        local Player = FrameworkHandle.Functions.GetPlayer(source)
-        if Player and Player.PlayerData and Player.PlayerData.charinfo then
-            return Player.PlayerData.charinfo.firstname .. " " .. Player.PlayerData.charinfo.lastname
-        end
-    end
-
-    -- vRP
-    if FW == 'vrp' then
-        local user_id = vRP.getUserId(source)
-        if user_id then
-            local iden = vRP.getUserIdentity(user_id)
-            if iden then
-                local f = iden.firstname
-                local l = iden.name
-                return f .. " " .. l
-            end
-        end
-    end
-
-    -- Fallback
-    return "Unknown"
+    local p = GetPlayerObject(source)
+    local name = p and Adapter.name(p)
+    if name and name:gsub('%s', '') ~= '' then return name end
+    return GetPlayerName(source) or 'Unknown'
 end
 
--- Register usable item
+function GetNameByIdentifier(identifier)
+    if not identifier then return nil end
+    local src = GetSourceFromIdentifier(identifier)
+    if src then return GetCharacterName(src) end
+    if not GetFramework() or not Adapter.nameOf then return nil end
+    local ok, name = pcall(Adapter.nameOf, identifier)
+    return ok and name or nil
+end
+
+function GetJob(source)
+    local p = GetPlayerObject(source)
+    return p and Adapter.job(p) or nil
+end
+
+function GetJobName(source)
+    local job = GetJob(source)
+    return job and job.name or nil
+end
+
+local function jobSet(jobs)
+    if type(jobs) == 'string' then return { [jobs] = true } end
+    local set = {}
+    for k, v in pairs(jobs or {}) do
+        if type(k) == 'number' then set[v] = true else set[k] = v and true or nil end
+    end
+    return set
+end
+
+function HasJob(source, jobs, onDutyOnly, minGrade)
+    local job = GetJob(source)
+    if not job or not jobSet(jobs)[job.name] then return false end
+    if onDutyOnly and not job.onDuty then return false end
+    return (job.grade or 0) >= (tonumber(minGrade) or 0)
+end
+
+function GetPlayersWithJob(jobs, onDutyOnly)
+    local set, out = jobSet(jobs), {}
+    for _, id in ipairs(GetPlayersLoaded()) do
+        local job = GetJob(id)
+        if job and set[job.name] and (not onDutyOnly or job.onDuty) then out[#out + 1] = id end
+    end
+    return out
+end
+
+function GetJobOnlineCount(jobs, onDutyOnly)
+    return #GetPlayersWithJob(jobs, onDutyOnly)
+end
+
+function GetJobs(kind)
+    if not GetFramework() or not Adapter.jobs then return {} end
+    local ok, jobs = pcall(Adapter.jobs)
+    if not ok then return {} end
+    if not kind then return jobs end
+    local out = {}
+    for name, j in pairs(jobs) do
+        if (j.type or 'job') == kind then out[name] = j end
+    end
+    return out
+end
+
+function SetJob(source, name, grade)
+    local p = GetPlayerObject(source)
+    if not p then return false end
+    local ok, res = pcall(Adapter.setJob, p, name, grade)
+    return ok and res ~= false
+end
+
+function GetSourceFromIdentifier(identifier)
+    if not identifier or not GetFramework() then return nil end
+    local ok, src = pcall(Adapter.sourceOf, identifier)
+    if ok and src then return src end
+    if tostring(identifier):sub(1, 8) == 'license:' then
+        for _, id in ipairs(GetPlayers()) do
+            if GetLicense(id) == identifier then return tonumber(id) end
+        end
+    end
+    return nil
+end
+
+function IsIdentifierOnline(identifier)
+    return GetSourceFromIdentifier(identifier) ~= nil
+end
+
+function IsPlayerLoaded(source)
+    return GetPlayerObject(source) ~= nil
+end
+
+function GetPlayerCoords(source, asVector)
+    local ped = source and GetPlayerPed(source)
+    if not ped or ped == 0 then return nil end
+    local c = GetEntityCoords(ped)
+    if asVector == false then return { x = c.x, y = c.y, z = c.z } end
+    return c
+end
+
 function RegisterUsableItem(itemName, cb)
-    if not FW then GetFramework() end
-    if not FW then return end
-
-    if FW == 'esx' then
-        FrameworkHandle.RegisterUsableItem(itemName, cb)
-    elseif FW == 'qb' then
-        FrameworkHandle.Functions.CreateUseableItem(itemName, function(source, item)
-            cb(source, item)
-        end)
-    elseif FW == 'qbox' then
-        FrameworkHandle:RegisterUsableItem(itemName, function(source, item)
-            cb(source, item)
-        end)
-    end
+    if not GetFramework() or not Adapter.registerUsable then return false end
+    return pcall(Adapter.registerUsable, itemName, cb)
 end
 
+CreateThread(GetFramework)
 
-
-CreateThread(function ()
-    GetFramework()
-end)
-
-
-exports("GetFrameworkHandle", GetFrameworkHandle)
-exports("GetGroup", GetGroup)
-exports("HasItem", HasItem)
-exports("GiveItem", GiveItem)
-exports("GetPlayerCoords", GetPlayerCoords)
-exports("GetFramework", GetFramework)
-exports("RegisterUsableItem", RegisterUsableItem)
-exports("GetJobOnlineCount", GetJobOnlineCount)
-exports("GetJobName", GetJobName)
-exports("GetIdentifier", GetIdentifier)
-exports("GetCharacterName", GetCharacterName)
+exports('GetFramework', GetFramework)
+exports('GetFrameworkHandle', GetFrameworkHandle)
+exports('GetPlayerObject', GetPlayerObject)
+exports('GetPlayersLoaded', GetPlayersLoaded)
+exports('GetGroup', GetGroup)
+exports('GetLicense', GetLicense)
+exports('GetIdentifier', GetIdentifier)
+exports('GetCharacterId', GetCharacterId)
+exports('GetCharacterName', GetCharacterName)
+exports('GetNameByIdentifier', GetNameByIdentifier)
+exports('GetJob', GetJob)
+exports('GetJobName', GetJobName)
+exports('HasJob', HasJob)
+exports('GetPlayersWithJob', GetPlayersWithJob)
+exports('GetJobOnlineCount', GetJobOnlineCount)
+exports('GetJobs', GetJobs)
+exports('SetJob', SetJob)
+exports('GetSourceFromIdentifier', GetSourceFromIdentifier)
+exports('IsIdentifierOnline', IsIdentifierOnline)
+exports('IsPlayerLoaded', IsPlayerLoaded)
+exports('GetPlayerCoords', GetPlayerCoords)
+exports('RegisterUsableItem', RegisterUsableItem)
