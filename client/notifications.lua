@@ -1,52 +1,40 @@
-local function Notify(desc, type, duration, position)
-    -- Pre-Define some variables
-    local vStatus
-    local vDuration
-    local vIcon
-    local vIconColor
-    local vPosition
+local TITLES = { info = 'Notification', success = 'Succeed', error = 'Error', warning = 'Warning' }
 
-    -- Handle the preferred input options
-    if type then
-        if type == "success" then
-            vStatus    = "success"
-            vIcon      = "check-circle"
-            vIconColor = "#22C55E"
-        elseif type == "error" then
-            vStatus    = "error"
-            vIcon      = "far fa-sad-cry"
-            vIconColor = "#c53b22"
-        elseif type == "info" then
-            vStatus    = "inform"
-            vIcon      = "info-circle"
-            vIconColor = "#d0ff00"
-        else
-            vStatus    = "inform"
-            vIcon      = "info-circle"
-            vIconColor = "#d0ff00"
-        end
+local OX = {
+    success = { 'success', 'check-circle', '#22C55E' },
+    error   = { 'error', 'far fa-sad-cry', '#c53b22' },
+    warning = { 'warning', 'triangle-exclamation', '#ffc454' },
+    info    = { 'inform', 'info-circle', '#d0ff00' },
+}
+
+local function Notify(desc, kind, duration, position, opts)
+    if not desc then return end
+    if type(opts) ~= 'table' then opts = nil end
+
+    if kind == 'inform' then kind = 'info' end
+    if not TITLES[kind] then kind = 'info' end
+
+    if GetResourceState('lation_ui') == 'started' then
+        if pcall(function()
+            exports.lation_ui:notify({
+                title    = opts and opts.title or TITLES[kind],
+                message  = desc,
+                type     = kind,
+                icon     = opts and opts.icon or nil,
+                duration = duration or 4000,
+                position = 'top-right',
+            })
+        end) then return end
     end
 
-    if duration then
-        vDuration = duration
-    end
-
-    if not desc then
-        return
-    end
-
-    if position then
-        vPosition = position
-    end
-
-
-    -- Notification
+    local ox = OX[kind]
     lib.notify({
-        description = desc,
-        position = (vPosition and vPosition or 'top'),
+        title        = opts and opts.title or nil,
+        description  = desc,
+        position     = position or 'top',
         showDuration = true,
-        duration = (vDuration and vDuration or 4000),
-        type = vStatus,
+        duration     = duration or 4000,
+        type         = ox[1],
         style = {
             backgroundColor = '#1E293B',
             color = '#E2E8F0',
@@ -63,25 +51,17 @@ local function Notify(desc, type, duration, position)
                 color = '#38BDF8'
             }
         },
-        icon = vIcon,
-        iconColor = vIconColor
+        icon      = opts and opts.icon or ox[2],
+        iconColor = ox[3],
     })
 end
 
-RegisterNetEvent('hzLib:notify', function(desc, type, duration, position)
-    Notify(desc, type, duration, position)
+RegisterNetEvent('hzLib:notify', function(desc, kind, duration, position, opts)
+    Notify(desc, kind, duration, position, opts)
 end)
 
+RegisterNetEvent('hzeLib:notify', function(desc, kind, duration, position, opts)
+    Notify(desc, kind, duration, position, opts)
+end)
 
-RegisterCommand("test", function(source, args, raw)
-    if args[1] == "Notify" or args[1] == "notify" then
-        Notify("Success Testing", "success", 7000, "top-right")
-        Notify("Info Testing", "info", 7000, "top-right")
-        Notify("Error Testing", "error", 7000, "top-right")
-    end
-end, false)
-
-
-
--- Final Exports
-exports('Notify', Notify) -- Example  -->  exports['hzLib']:Notify("Something went horribly wrong!", "error", 7000, "top-right")
+exports('Notify', Notify)
