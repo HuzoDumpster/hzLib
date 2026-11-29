@@ -43,7 +43,7 @@ local function GetClosestPlayerClient(maxDistance)
 
     if not closest then return nil end
 
-    local name = lib.callback.await("hzLib:getPlayerName", false, closest.id)
+    local name = lib.callback.await("hzeLib:getPlayerName", false, closest.id)
     closest.name = name or "Unknown"
 
     return closest
@@ -81,7 +81,7 @@ local function GetClosestPlayersClient(maxAmount, maxDistance)
 
     if #list == 0 then return {} end
 
-    local names = lib.callback.await("hzLib:getPlayerNames", false, list)
+    local names = lib.callback.await("hzeLib:getPlayerNames", false, list)
 
     for _, player in ipairs(list) do
         player.name = names[player.id] or "Unknown"
@@ -124,7 +124,7 @@ local function GetClosestPlayersToEntityClient(pos, maxAmount, maxDistance)
         table.insert(sendList, { id = p.id })
     end
 
-    local names = lib.callback.await("hzLib:getPlayerNames", false, sendList) or {}
+    local names = lib.callback.await("hzeLib:getPlayerNames", false, sendList) or {}
 
     for _, player in ipairs(list) do
         player.name = names[player.id] or "Unknown"
@@ -133,15 +133,15 @@ local function GetClosestPlayersToEntityClient(pos, maxAmount, maxDistance)
     return list
 end
 
-lib.callback.register("hzLib:getClosestPlayerClient", function(maxDistance)
+lib.callback.register("hzeLib:getClosestPlayerClient", function(maxDistance)
     return GetClosestPlayerClient(maxDistance)
 end)
 
-lib.callback.register("hzLib:getClosestPlayersClient", function(maxAmount, maxDistance)
+lib.callback.register("hzeLib:getClosestPlayersClient", function(maxAmount, maxDistance)
     return GetClosestPlayersClient(maxAmount, maxDistance)
 end)
 
-lib.callback.register("hzLib:getClosestPlayersToEntityClient", function(loc, maxAmount, maxDistance)
+lib.callback.register("hzeLib:getClosestPlayersToEntityClient", function(loc, maxAmount, maxDistance)
     return GetClosestPlayersToEntityClient(loc, maxAmount, maxDistance)
 end)
 
