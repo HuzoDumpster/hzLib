@@ -1,6 +1,5 @@
 Keybinds = {}
 
--- Keybinds list
 Keybinds["A"] = 34
 Keybinds["B"] = 29
 Keybinds["C"] = 26
